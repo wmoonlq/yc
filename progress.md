@@ -57,9 +57,9 @@ BUILD SUCCESS
 | P2-1..3 | 卡片化 / 中文状态 / 估价前置 | ✅ 完成 |
 | P2-4 | 参考图上传与槽位 | ✅ 完成 |
 | P2-5 | 产物预览（真实占位图 + 下载） | ✅ 完成 |
-| P3 | Flyway + MySQL | 待做 |
+| P3 | Flyway + MySQL | ✅ 迁移与 profile 就绪，容器待手动启动 |
 | P4 | 真实上游联调 | ⛔ 等网络 |
-| P5 | 可观测与体验 | 待做 |
+| P5 | 可观测与体验（api_call_log、术语检查） | ✅ 完成 |
 
 详见 `docs/development-plan.md`。
 

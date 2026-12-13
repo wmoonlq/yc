@@ -17,7 +17,7 @@
 | **文本流式（SSE）** | ✅（P1） |
 | **文件上传 / 产物下载 / 预览** | ✅（P2-4、P2-5） |
 | **任务详情 / 失败重试引导** | 🚧 部分（P5） |
-| **Flyway + MySQL** | ⏳ 待做（P3；当前 H2 + ddl-auto） |
+| **Flyway + MySQL** | ✅ 已准备（V1__init.sql + mysql profile + compose），容器需手动启动 |
 | **真实上游联调** | ⛔ 阻塞 |
 | **调用留痕（api_call_log）** | 🚧 进行中（另一分支在写） |
 
@@ -27,7 +27,7 @@
 |---|---|---|
 | P1 | 文本流式（SSE） | ✅ 完成 |
 | P2 | 文件与产物（P2-1..P2-5） | ✅ 完成 |
-| P3 | 数据层（Flyway + MySQL） | ⏳ 待做 |
+| P3 | 数据层（Flyway + MySQL） | ✅ 迁移已落地并通过 H2 校验，容器待你启动 |
 | P4 | 真实上游联调 | ⛔ 阻塞（等网络打通） |
 | P5 | 可观测与体验 | 🚧 进行中（`api_call_log` 由另一分支实现，其余待做） |
 
@@ -118,3 +118,24 @@ P1（文本流） ──► P2（文件与产物） ──► P5（体验）
 ```
 
 **棘轮规则**：每完成一个 Phase，测试数与覆盖率不得下降；新增代码必须带测试。
+
+---
+
+## P3 落地说明
+
+迁移脚本：`backend/src/main/resources/db/migration/V1__init.sql`（7 张表 + 索引）。
+默认 H2 仍走 `ddl-auto=update`；启用 `--spring.profiles.active=mysql` 后由 Flyway 接管。
+
+```powershell
+cd docker
+copy .env.example .env    # 改密码
+docker compose up -d yc-mysql
+
+cd ..\backend
+$env:YC_MYSQL_PASSWORD="<.env 里的密码>"
+mvn spring-boot:run -Dspring-boot.run.profiles=mysql
+```
+
+容器：`yc-mysql`（3313→3306）、卷 `yc-mysql-data`、网络 `yc_default`——按本机 Docker 登记规范命名。
+`FlywayMigrationTest` 会在 H2 的 MySQL 兼容模式下执行同一份迁移并让 JPA 直接读写，
+所以 SQL 与实体的一致性在本地就能验证；真实 MySQL 首次启动仍需人工确认一次。

@@ -1,7 +1,7 @@
-{
-  "minTests": 50,
+﻿{
+  "minTests": 52,
   "maxSkipped": 0,
-  "minLineCoverage": 57.8,
+  "minLineCoverage": 58.1,
   "updatedAt": "2026-12-13",
-  "note": "Ratchet: test count may only go up. P5 observability (upstream_call_log) adds 11 tests (39 -> 50); measured line coverage 58.17%, floor raised 55.8 -> 57.8 with ~0.4pp headroom."
+  "note": "Ratchet: test count may only go up. P3 Flyway adds FlywayMigrationTest (50 to 52); measured coverage 58.22%, floor 58.1."
 }
