@@ -87,15 +87,17 @@ public class CanvasService {
         } else {
             throw ApiException.validation("type", "节点类型只支持 image / video");
         }
-        int index = nextIndex(p, prefix);
-        String nodeId = prefix + index;
+        int idIndex = nextIndex(p, prefix);
+        // 布局用全局序号，避免 img-node-1 与 vid-node-1 落在同一点
+        int layoutIndex = (int) nodes.countByProjectId(p.getId());
+        String nodeId = prefix + idIndex;
 
         CanvasNode n = new CanvasNode();
         n.setProjectId(p.getId());
         n.setNodeId(nodeId);
         n.setNodeType(nodeType);
-        n.setPositionX(100 + (index % 5) * 260);
-        n.setPositionY(100 + (index / 5) * 200);
+        n.setPositionX(100 + (layoutIndex % 5) * 280);
+        n.setPositionY(100 + (layoutIndex / 5) * 240);
         n.setDataJson("{}");
         nodes.save(n);
 

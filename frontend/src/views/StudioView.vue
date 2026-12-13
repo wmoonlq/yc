@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { api, ApiError } from '../api/http'
 import { mediaLabel, modelLabel, points, stateLabel, stateTone } from '../utils/labels'
 
@@ -148,6 +148,12 @@ async function selectProject(p: Project) {
     view.y = canvas.viewport?.y ?? 0
     view.zoom = canvas.viewport?.zoom ?? 1
     selectedNode.value = nodes.value.find((n) => n.type === expectedNodeType()) || nodes.value[0] || null
+    const isDefaultView = view.x === 0 && view.y === 0 && view.zoom === 1
+    if (isDefaultView) {
+      await nextTick()
+      fitAll()
+    }
+    await refreshEstimate()
   }
 }
 
@@ -478,7 +484,6 @@ onMounted(async () => {
   await loadModels()
   await loadProjects()
   await refreshTasks()
-  if (canvasEl.value) fitAll()
   timer = window.setInterval(refreshTasks, 3000)
   window.addEventListener('keydown', onKeydown)
 })
