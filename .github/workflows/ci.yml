@@ -27,6 +27,10 @@ jobs:
         shell: pwsh
         run: ./scripts/ratchet.ps1
 
+      - name: Terminology check
+        shell: pwsh
+        run: ./scripts/check-terms.ps1
+
       # 棘轮自测：基线故意调到不可能达到的值，脚本必须失败。
       # 这一条保证"棘轮真的会拦"，而不是永远打印 OK。
       - name: Ratchet self-test (must fail on impossible baseline)
