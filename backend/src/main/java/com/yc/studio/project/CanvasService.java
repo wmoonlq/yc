@@ -1,6 +1,7 @@
 package com.yc.studio.project;
 
 import com.yc.studio.common.ApiException;
+import com.yc.studio.common.Json;
 import com.yc.studio.generation.GenerationTaskRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -8,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -15,12 +17,16 @@ public class CanvasService {
 
     private final CanvasNodeRepository nodes;
     private final ProjectService projects;
+    private final ProjectRepository projectRepository;
     private final GenerationTaskRepository tasks;
 
     public record NodeView(String nodeId, String type, int x, int y, String outputDirectory) {
     }
 
-    public record CanvasView(List<NodeView> nodes, int version) {
+    public record Viewport(double x, double y, double zoom) {
+    }
+
+    public record CanvasView(List<NodeView> nodes, Viewport viewport, int version) {
     }
 
     /** 节点活跃键必须带上项目，避免不同项目的同名节点互相阻塞。 */
@@ -31,7 +37,40 @@ public class CanvasService {
     @Transactional(readOnly = true)
     public CanvasView canvas(Long ownerId, String publicId) {
         Project p = projects.requireOwned(ownerId, publicId);
-        return new CanvasView(list(p), (int) nodes.countByProjectId(p.getId()));
+        return new CanvasView(list(p), viewport(p), (int) nodes.countByProjectId(p.getId()));
+    }
+
+    /** 拖动节点后持久化坐标，并同步上游画布文档。 */
+    @Transactional
+    public void updateNodePosition(Long ownerId, String publicId, String nodeId, int x, int y) {
+        Project p = projects.requireOwned(ownerId, publicId);
+        CanvasNode n = nodes.findByProjectIdAndNodeId(p.getId(), nodeId)
+                .orElseThrow(() -> ApiException.notFound("节点"));
+        n.setPositionX(x);
+        n.setPositionY(y);
+        nodes.save(n);
+        projects.syncCanvas(p);
+    }
+
+    /** 视口只影响本地渲染，持久化但不推上游，避免每次平移都打上游。 */
+    @Transactional
+    public Viewport updateViewport(Long ownerId, String publicId, double x, double y, double zoom) {
+        Project p = projects.requireOwned(ownerId, publicId);
+        double clamped = Math.max(0.2, Math.min(3.0, zoom));
+        p.setViewportJson(Json.write(Map.of("x", x, "y", y, "zoom", clamped)));
+        p.setUpdatedAt(java.time.LocalDateTime.now());
+        projectRepository.save(p);
+        return new Viewport(x, y, clamped);
+    }
+
+    private Viewport viewport(Project p) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode vp = Json.MAPPER.readTree(p.getViewportJson());
+            return new Viewport(vp.path("x").asDouble(0), vp.path("y").asDouble(0),
+                    vp.path("zoom").asDouble(1));
+        } catch (Exception e) {
+            return new Viewport(0, 0, 1);
+        }
     }
 
     @Transactional

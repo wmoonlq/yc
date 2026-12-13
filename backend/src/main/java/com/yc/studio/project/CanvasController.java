@@ -16,6 +16,12 @@ public class CanvasController {
     public record AddNodeReq(String type) {
     }
 
+    public record PositionReq(int x, int y) {
+    }
+
+    public record ViewportReq(double x, double y, double zoom) {
+    }
+
     @GetMapping
     public CanvasService.CanvasView get(@PathVariable String publicId, HttpServletRequest request) {
         return canvas.canvas(Current.userId(request), publicId);
@@ -35,5 +41,19 @@ public class CanvasController {
                                        HttpServletRequest request) {
         canvas.removeNode(Current.userId(request), publicId, nodeId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/nodes/{nodeId}")
+    public ResponseEntity<Void> move(@PathVariable String publicId, @PathVariable String nodeId,
+                                     @RequestBody PositionReq req, HttpServletRequest request) {
+        canvas.updateNodePosition(Current.userId(request), publicId, nodeId, req.x(), req.y());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/viewport")
+    public CanvasService.Viewport viewport(@PathVariable String publicId,
+                                           @RequestBody ViewportReq req,
+                                           HttpServletRequest request) {
+        return canvas.updateViewport(Current.userId(request), publicId, req.x(), req.y(), req.zoom());
     }
 }

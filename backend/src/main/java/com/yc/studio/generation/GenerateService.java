@@ -80,6 +80,8 @@ public class GenerateService {
         task.setProviderId(req.providerId());
         task.setModelId(req.modelId());
         task.setRequestJson(Json.write(req));
+        task.setPrompt(req.prompt() != null && req.prompt().length() > 500
+                ? req.prompt().substring(0, 500) : req.prompt());
         task.setRequestHash(hash);
         task.setState(GenerationTask.STATE_SUBMITTING);
         task.setSubmitState("SUBMITTING");

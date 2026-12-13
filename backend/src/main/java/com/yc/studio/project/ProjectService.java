@@ -119,11 +119,19 @@ public class ProjectService {
             pos.put("y", n.getPositionY());
             node.set("data", Json.MAPPER.createObjectNode());
         }
+        // v1 不支持连线编辑，显式写空数组保证上游兼容（FR-012b）
         doc.putArray("edges");
         ObjectNode viewport = doc.putObject("viewport");
-        viewport.put("x", 0);
-        viewport.put("y", 0);
-        viewport.put("zoom", 1);
+        try {
+            com.fasterxml.jackson.databind.JsonNode vp = Json.MAPPER.readTree(p.getViewportJson());
+            viewport.put("x", vp.path("x").asDouble(0));
+            viewport.put("y", vp.path("y").asDouble(0));
+            viewport.put("zoom", vp.path("zoom").asDouble(1));
+        } catch (Exception e) {
+            viewport.put("x", 0);
+            viewport.put("y", 0);
+            viewport.put("zoom", 1);
+        }
         upstream.writeCanvas(p.getUpstreamId(), Json.write(doc));
     }
 }

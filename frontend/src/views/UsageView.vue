@@ -261,7 +261,7 @@ onMounted(async () => {
 .bar i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--brand), var(--brand-2));
+  background: var(--accent);
 }
 
 .table {

@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.awt.Font;
-import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -268,23 +267,27 @@ public class MockUpstream implements UpstreamPort {
         Graphics2D g = image.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        int hash = Math.abs(seed.hashCode());
-        Color from = new Color(30 + hash % 60, 40 + (hash / 7) % 70, 90 + (hash / 13) % 90);
-        Color to = new Color(70 + (hash / 17) % 100, 40 + (hash / 23) % 80, 110 + (hash / 29) % 80);
-        g.setPaint(new GradientPaint(0, 0, from, width, height, to));
+        g.setColor(new Color(0xF3F4F6));
         g.fillRect(0, 0, width, height);
+        g.setColor(new Color(0xE5E7EB));
+        g.drawRect(0, 0, width - 1, height - 1);
 
-        g.setColor(new Color(255, 255, 255, 40));
-        for (int i = 0; i < 8; i++) {
-            g.fillOval(hash % width - 60 + i * 40, (hash / 3) % height, 120, 120);
-        }
+        g.setColor(new Color(0xD1D5DB));
+        g.setStroke(new java.awt.BasicStroke(2f));
+        g.drawRoundRect(width / 2 - 40, height / 2 - 46, 80, 64, 12, 12);
+        g.drawLine(width / 2 - 24, height / 2 - 6, width / 2 - 10, height / 2 - 22);
+        g.drawLine(width / 2 - 10, height / 2 - 22, width / 2 + 6, height / 2 - 2);
+        g.drawLine(width / 2 + 6, height / 2 - 2, width / 2 + 24, height / 2 - 18);
 
-        g.setColor(new Color(255, 255, 255, 220));
-        g.setFont(new Font("SansSerif", Font.BOLD, 34));
-        g.drawString("YC STUDIO", 36, height / 2 - 6);
-        g.setFont(new Font("SansSerif", Font.PLAIN, 18));
-        g.setColor(new Color(255, 255, 255, 170));
-        g.drawString("mock content · " + tail(seed, 8), 36, height / 2 + 30);
+        g.setColor(new Color(0x9CA3AF));
+        g.setFont(new Font("SansSerif", Font.PLAIN, 16));
+        String label = "PLACEHOLDER";
+        int labelWidth = g.getFontMetrics().stringWidth(label);
+        g.drawString(label, (width - labelWidth) / 2, height / 2 + 42);
+        String sub = tail(seed, 8);
+        int subWidth = g.getFontMetrics().stringWidth(sub);
+        g.setColor(new Color(0xC0C4CB));
+        g.drawString(sub, (width - subWidth) / 2, height / 2 + 64);
         g.dispose();
 
         try {

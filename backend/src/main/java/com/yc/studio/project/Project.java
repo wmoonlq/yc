@@ -45,6 +45,10 @@ public class Project {
     @Column(name = "style_json", columnDefinition = "TEXT")
     private String styleJson = "{}";
 
+    /** 画布视口：{"x":0,"y":0,"zoom":1}，用于刷新后恢复位置。 */
+    @Column(name = "viewport_json", columnDefinition = "TEXT")
+    private String viewportJson = "{\"x\":0,\"y\":0,\"zoom\":1}";
+
     @Column(nullable = false, length = 16)
     private String status = "ACTIVE";
 

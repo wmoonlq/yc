@@ -1,28 +1,45 @@
 :root {
-  --bg: #0f1115;
-  --panel: #171a21;
-  --panel-2: #1e222b;
-  --line: #2a2f3a;
-  --text: #e6e8ee;
-  --muted: #9aa3b2;
-  --brand: #5b8cff;
-  --brand-2: #7c5cff;
-  --ok: #35c48a;
-  --warn: #f0b429;
-  --err: #ef5350;
-  --radius: 10px;
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-hover: #f3f4f6;
+  --canvas-bg: #fafbfc;
+  --line: #e5e7eb;
+  --text: #111827;
+  --muted: #6b7280;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-weak: #eff6ff;
+  --ok: #16a34a;
+  --warn: #d97706;
+  --err: #dc2626;
+  --dot: #d1d5db;
+
+  /* 兼容旧视图的变量名 */
+  --panel: var(--surface);
+  --panel-2: var(--surface-hover);
+  --brand: var(--accent);
+  --brand-2: #7c3aed;
+  --radius: 8px;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html,
+body,
+#app {
+  height: 100%;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-  font-size: 14px;
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 a {
@@ -34,37 +51,68 @@ button {
   font: inherit;
   cursor: pointer;
   border: 1px solid var(--line);
-  background: var(--panel-2);
+  background: var(--surface);
   color: var(--text);
-  border-radius: 8px;
-  padding: 7px 14px;
-  transition: all 0.15s ease;
+  border-radius: 6px;
+  padding: 6px 12px;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 button:hover:not(:disabled) {
-  border-color: var(--brand);
-  color: #fff;
+  background: var(--surface-hover);
+  border-color: #d1d5db;
 }
 
 button:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 button.primary {
-  background: linear-gradient(135deg, var(--brand), var(--brand-2));
-  border: none;
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
-  font-weight: 600;
+  font-weight: 500;
 }
 
-button.ghost {
+button.primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+button.ghost,
+button.btn-ghost {
   background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding: 4px 8px;
+}
+
+button.ghost:hover,
+button.btn-ghost:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 button.danger {
   color: var(--err);
-  border-color: rgba(239, 83, 80, 0.4);
+}
+
+button.icon {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding: 2px 6px;
+  line-height: 1;
+}
+
+button.icon:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+button.icon.danger:hover {
+  color: var(--err);
 }
 
 input,
@@ -72,10 +120,10 @@ select,
 textarea {
   font: inherit;
   width: 100%;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
   border: 1px solid var(--line);
-  background: var(--panel);
+  background: var(--surface);
   color: var(--text);
   outline: none;
 }
@@ -83,12 +131,13 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--brand);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-weak);
 }
 
 textarea {
   resize: vertical;
-  min-height: 84px;
+  min-height: 72px;
 }
 
 label {
@@ -99,15 +148,16 @@ label {
 }
 
 .panel {
-  background: var(--panel);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 
 .panel-title {
-  padding: 12px 14px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--line);
   font-weight: 600;
+  font-size: 13px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -126,7 +176,7 @@ label {
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 
 .grid-3 {
@@ -145,40 +195,43 @@ label {
 
 .tag {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 1px 7px;
   border-radius: 999px;
-  font-size: 12px;
-  background: var(--panel-2);
+  font-size: 11px;
   border: 1px solid var(--line);
   color: var(--muted);
+  background: var(--surface);
 }
 
 .tag.ok {
   color: var(--ok);
-  border-color: rgba(53, 196, 138, 0.35);
+  border-color: #bbf7d0;
+  background: #f0fdf4;
 }
 
 .tag.err {
   color: var(--err);
-  border-color: rgba(239, 83, 80, 0.35);
+  border-color: #fecaca;
+  background: #fef2f2;
 }
 
 .tag.warn {
   color: var(--warn);
-  border-color: rgba(240, 180, 41, 0.35);
+  border-color: #fde68a;
+  background: #fffbeb;
 }
 
 .error-box {
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: rgba(239, 83, 80, 0.1);
-  border: 1px solid rgba(239, 83, 80, 0.35);
-  color: #ffb4b2;
-  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 12px;
 }
 
 .empty {
-  padding: 26px;
+  padding: 24px;
   text-align: center;
   color: var(--muted);
   font-size: 13px;

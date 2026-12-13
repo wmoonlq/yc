@@ -61,6 +61,10 @@ public class GenerationTask {
     @Column(name = "request_json", columnDefinition = "TEXT")
     private String requestJson;
 
+    /** 冗余存储提示词，供卡片列表直接展示，避免解析 requestJson。 */
+    @Column(length = 512)
+    private String prompt;
+
     @Column(name = "request_hash", length = 64)
     private String requestHash;
 

@@ -84,9 +84,8 @@ async function submit() {
   display: grid;
   place-items: center;
   padding: 24px;
-  background:
-    radial-gradient(800px 400px at 20% 0%, rgba(91, 140, 255, 0.16), transparent),
-    radial-gradient(700px 400px at 90% 20%, rgba(124, 92, 255, 0.14), transparent);
+  background: var(--bg);
+
 }
 
 .card {
@@ -105,8 +104,8 @@ async function submit() {
 .logo {
   width: 40px;
   height: 40px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+  border-radius: 10px;
+  background: var(--accent);
 }
 
 h1 {
