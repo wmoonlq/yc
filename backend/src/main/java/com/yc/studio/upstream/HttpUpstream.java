@@ -128,6 +128,14 @@ public class HttpUpstream implements UpstreamPort {
             body.put("duration", req.duration());
         }
         putIfPresent(body, "mode", req.mode());
+        if (req.images() != null && !req.images().isEmpty()) {
+            ArrayNode images = body.putArray("images");
+            for (String path : req.images()) {
+                ObjectNode item = images.addObject();
+                item.put("path", path);
+                item.put("mimeType", guessMime(path));
+            }
+        }
 
         JsonNode root = request("POST",
                 "/api/projects/" + req.projectUpstreamId() + "/canvas-ai?op=generate", body, null);
@@ -291,6 +299,64 @@ public class HttpUpstream implements UpstreamPort {
 
     private static String nonNull(String s) {
         return s == null ? "" : s;
+    }
+
+    private static String guessMime(String path) {
+        String lower = path.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".mp4")) return "video/mp4";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
+        if (lower.endsWith(".wav")) return "audio/wav";
+        return "application/octet-stream";
+    }
+
+    @Override
+    public byte[] readFile(String projectUpstreamId, String path) {
+        try {
+            ensureLogin();
+            String encoded = java.net.URLEncoder.encode(path, StandardCharsets.UTF_8).replace("+", "%20");
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(props.getUpstream().getBaseUrl() + "/api/projects/"
+                            + projectUpstreamId + "/canvas-runtime?op=read&path=" + encoded))
+                    .timeout(Duration.ofMillis(props.getUpstream().getReadTimeoutMs()))
+                    .GET()
+                    .build();
+            HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() >= 400) {
+                throw ApiException.upstream("UPSTREAM_ERROR", "读取文件失败: HTTP " + response.statusCode());
+            }
+            return response.body();
+        } catch (ApiException e) {
+            throw e;
+        } catch (Exception e) {
+            throw ApiException.upstream("UPSTREAM_UNAVAILABLE", "读取文件失败: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public void writeFile(String projectUpstreamId, String path, byte[] bytes, String contentType) {
+        try {
+            ensureLogin();
+            String encoded = java.net.URLEncoder.encode(path, StandardCharsets.UTF_8).replace("+", "%20");
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(props.getUpstream().getBaseUrl() + "/api/projects/"
+                            + projectUpstreamId + "/canvas-runtime?op=write&path=" + encoded))
+                    .timeout(Duration.ofMillis(props.getUpstream().getReadTimeoutMs()))
+                    .header("Content-Type", contentType == null ? "application/octet-stream" : contentType)
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
+                    .build();
+            HttpResponse<String> response = http.send(request,
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() >= 400) {
+                throw ApiException.upstream("UPSTREAM_ERROR", "写入文件失败: HTTP " + response.statusCode());
+            }
+        } catch (ApiException e) {
+            throw e;
+        } catch (Exception e) {
+            throw ApiException.upstream("UPSTREAM_UNAVAILABLE", "写入文件失败: " + e.getMessage());
+        }
     }
 
     // ---------------------------------------------------------------- http core

@@ -99,7 +99,7 @@ public class GenerateService {
             upstream.generate(new UpstreamPort.GenRequest(
                     taskId, node.getNodeId(), project.getUpstreamId(), "assets/" + node.getNodeId(),
                     req.mediaType(), req.providerId(), req.modelId(), req.prompt(),
-                    req.size(), req.ratio(), req.resolution(), effectiveDuration, req.mode()));
+                    req.size(), req.ratio(), req.resolution(), effectiveDuration, req.mode(), req.images()));
             task.setState(GenerationTask.STATE_RUNNING);
             task.setSubmitState("SUBMITTED");
             task.setUpstreamState("running");

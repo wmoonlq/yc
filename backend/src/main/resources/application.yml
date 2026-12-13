@@ -3,7 +3,7 @@ server:
   servlet:
     encoding:
       charset: UTF-8
-      force: true
+      force-request: true
 
 spring:
   application:

@@ -57,5 +57,30 @@ export const api = {
     request<T>(path, { method: 'PUT', body: json(body) }),
   patch: <T>(path: string, body?: any) =>
     request<T>(path, { method: 'PATCH', body: json(body) }),
-  del: <T>(path: string) => request<T>(path, { method: 'DELETE' })
+  del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  upload: async <T>(path: string, file: File, fields?: Record<string, string>): Promise<T> => {
+    const form = new FormData()
+    form.append('file', file)
+    if (fields) {
+      for (const [key, value] of Object.entries(fields)) {
+        form.append(key, value)
+      }
+    }
+    const res = await fetch('/api' + path, {
+      method: 'POST',
+      credentials: 'include',
+      body: form
+    })
+    const text = await res.text()
+    let body: any = null
+    try {
+      body = text ? JSON.parse(text) : null
+    } catch {
+      body = null
+    }
+    if (!res.ok) {
+      throw new ApiError(res.status, body)
+    }
+    return body as T
+  }
 }

@@ -65,6 +65,9 @@ const duration = ref(4)
 const mode = ref('text')
 const estimate = ref<{ points: string; note?: string; adjusted?: boolean } | null>(null)
 const estimating = ref(false)
+const refs = ref<string[]>([])
+const broken = ref<Record<string, boolean>>({})
+const uploading = ref(false)
 
 const model = computed(
   () => models.value.find((m) => m.providerId === providerId.value && m.modelId === modelId.value) || null
@@ -220,7 +223,7 @@ async function doSubmit() {
       resolution: resolution.value,
       duration: duration.value,
       mode: mode.value,
-      images: [],
+      images: refs.value,
       videos: [],
       audios: [],
       confirmed: true,
@@ -274,6 +277,57 @@ function selectNode(n: CanvasItem) {
   estimate.value = null
 }
 
+function isImageNode(n: CanvasItem) {
+  return n.type === 'remote-imageGenerationNode'
+}
+
+function fileUrl(path: string) {
+  if (!current.value) return ''
+  return `/api/projects/${current.value.publicId}/files/download?path=${encodeURIComponent(path)}`
+}
+
+function onImgError(path: string) {
+  broken.value = { ...broken.value, [path]: true }
+}
+
+async function onUpload(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || !current.value) return
+  if (refs.value.length >= 4) {
+    error.value = '参考图最多 4 张'
+    return
+  }
+  uploading.value = true
+  error.value = ''
+  try {
+    const uploaded = await api.upload<{ path: string }>(`/projects/${current.value.publicId}/files`, file)
+    refs.value.push(uploaded.path)
+  } catch (err: any) {
+    error.value = err instanceof ApiError ? err.message : String(err?.message || err)
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function removeProject(p: Project) {
+  if (!confirm(`删除项目「${p.name}」？进行中的任务会一并作废。`)) return
+  try {
+    await api.del(`/projects/${p.publicId}`)
+  } catch (e: any) {
+    if (e instanceof ApiError && e.code === 'PROJECT_HAS_ACTIVE_TASKS') {
+      if (!confirm(`${e.message}\n\n仍要强制删除？`)) return
+      await api.del(`/projects/${p.publicId}?force=true`)
+    } else {
+      error.value = e instanceof ApiError ? e.message : String(e?.message || e)
+      return
+    }
+  }
+  if (current.value?.publicId === p.publicId) current.value = null
+  await loadProjects()
+}
+
 function thumbClass(task: Task | null) {
   if (!task) return 'empty'
   if (task.state === 'SUCCEEDED') return 'done'
@@ -321,7 +375,10 @@ onUnmounted(() => {
             :class="{ active: current?.publicId === p.publicId }"
             @click="selectProject(p)"
           >
-            <div class="name">{{ p.name }}</div>
+            <div class="row-between">
+              <div class="name">{{ p.name }}</div>
+              <button class="icon" title="删除项目" @click.stop="removeProject(p)">×</button>
+            </div>
             <div class="small muted">{{ p.ratio }} · {{ p.resolution }} · {{ p.nodeCount }} 张卡片</div>
           </li>
           <li v-if="!projects.length" class="empty">还没有项目</li>
@@ -359,9 +416,18 @@ onUnmounted(() => {
                   <span class="thumb-hint">尚未生成</span>
                 </template>
                 <template v-else-if="latestByNode.get(n.nodeId)!.state === 'SUCCEEDED'">
-                  <span class="thumb-badge">{{ mediaLabel(latestByNode.get(n.nodeId)!.mediaType) }}</span>
-                  <span class="thumb-title">已生成</span>
-                  <span class="thumb-path mono">{{ latestByNode.get(n.nodeId)!.resultPath }}</span>
+                  <img
+                    v-if="isImageNode(n) && latestByNode.get(n.nodeId)!.resultPath && !broken[latestByNode.get(n.nodeId)!.resultPath!]"
+                    class="thumb-img"
+                    :src="fileUrl(latestByNode.get(n.nodeId)!.resultPath!)"
+                    :alt="n.nodeId"
+                    @error="onImgError(latestByNode.get(n.nodeId)!.resultPath!)"
+                  />
+                  <template v-else>
+                    <span class="thumb-badge">{{ mediaLabel(latestByNode.get(n.nodeId)!.mediaType) }}</span>
+                    <span class="thumb-title">已生成</span>
+                    <span class="thumb-path mono">{{ latestByNode.get(n.nodeId)!.resultPath }}</span>
+                  </template>
                 </template>
                 <template v-else-if="latestByNode.get(n.nodeId)!.state === 'INTERRUPTED'">
                   <span class="thumb-title">需平台核对</span>
@@ -477,6 +543,20 @@ onUnmounted(() => {
           <div style="margin-bottom: 12px">
             <label>画面描述</label>
             <textarea v-model="prompt" placeholder="例：秋天的太行山，金色杨树林，清晨薄雾" />
+          </div>
+
+          <div style="margin-bottom: 12px">
+            <label>参考图（可选，最多 4 张）</label>
+            <div class="refs">
+              <div v-for="(r, i) in refs" :key="r" class="ref">
+                <img :src="fileUrl(r)" :alt="r" />
+                <button class="ref-remove" title="移除" @click="refs.splice(i, 1)">×</button>
+              </div>
+              <label v-if="refs.length < 4" class="ref ref-add">
+                <input type="file" accept="image/*" hidden @change="onUpload" />
+                <span>{{ uploading ? '…' : '+' }}</span>
+              </label>
+            </div>
           </div>
 
           <div class="estimate-bar">
@@ -696,6 +776,84 @@ onUnmounted(() => {
   word-break: break-all;
   max-height: 30px;
   overflow: hidden;
+}
+
+.thumb-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.refs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ref {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.ref img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ref-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  line-height: 1;
+  border-radius: 50%;
+  background: rgba(15, 17, 21, 0.75);
+}
+
+.ref-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 22px;
+}
+
+.ref-add:hover {
+  color: var(--text);
+  border-color: var(--brand);
+}
+
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.icon {
+  padding: 0 6px;
+  line-height: 18px;
+  height: 20px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.icon:hover {
+  color: var(--err);
 }
 
 .thumb-reason {

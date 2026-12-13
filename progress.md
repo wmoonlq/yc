@@ -30,9 +30,12 @@
 | `MvpFlowTest` | 3 | 注册/登录 → 越权 404 → 提交 → 409 NODE_BUSY → 400 DURATION_NOT_ALLOWED → 轮询成功 → 记账 → 未登录 401 → 管理端 |
 | `MockTextStreamTest` | 2 | 文本流事件序列、reset 重放 |
 | `TextStreamFlowTest` | 2 | SSE 端到端（含 reset）、未知模型 400 |
+| `FilePathTest` | 5 | 路径校验：绝对路径 / `..` / 反斜杠 / 盘符 / 空值 |
+| `MockAssetTest` | 5 | 文件按项目隔离、占位图是真 PNG/JPEG、未知二进制 404 |
+| `FileFlowTest` | 3 | 上传→下载回读、路径穿越 400、跨用户 404 |
 
 ```
-Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 36, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -52,7 +55,8 @@ BUILD SUCCESS
 |---|---|---|
 | P1 | 文本流式（SSE 透传 + reset） | ✅ 完成 |
 | P2-1..3 | 卡片化 / 中文状态 / 估价前置 | ✅ 完成 |
-| P2-4 | 参考图上传与槽位 | 待做 |
+| P2-4 | 参考图上传与槽位 | ✅ 完成 |
+| P2-5 | 产物预览（真实占位图 + 下载） | ✅ 完成 |
 | P3 | Flyway + MySQL | 待做 |
 | P4 | 真实上游联调 | ⛔ 等网络 |
 | P5 | 可观测与体验 | 待做 |

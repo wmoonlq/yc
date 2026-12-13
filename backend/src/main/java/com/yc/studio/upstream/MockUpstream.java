@@ -5,6 +5,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,6 +49,7 @@ public class MockUpstream implements UpstreamPort {
     private final Map<String, MockTask> tasks = new ConcurrentHashMap<>();
     private final Map<String, String> projects = new ConcurrentHashMap<>();
     private final Map<String, String> canvases = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> files = new ConcurrentHashMap<>();
     private final AtomicLong spentMp = new AtomicLong(0);
     private final AtomicLong heldMp = new AtomicLong(0);
 
@@ -124,8 +133,11 @@ public class MockUpstream implements UpstreamPort {
                 } else if (task.interrupt) {
                     settle(task, "interrupted", null, "上游超时或服务重启，结果待核对");
                 } else {
-                    String path = "assets/" + task.nodeId + "/" + task.taskId + "-0."
-                            + ("video".equals(task.mediaType) ? "mp4" : "jpg");
+                    String ext = "video".equals(task.mediaType) ? "mp4" : "png";
+                    String path = "assets/" + task.nodeId + "/" + task.taskId + "-0." + ext;
+                    if (!"video".equals(task.mediaType)) {
+                        files.put(fileKey(projectUpstreamId, path), renderImage(task.taskId, "png"));
+                    }
                     settle(task, "succeeded", path, null);
                 }
                 result.put(id, new TaskStatus(id, task.state, task.resultPath, task.message, task.costMp));
@@ -222,6 +234,73 @@ public class MockUpstream implements UpstreamPort {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    // ---------------------------------------------------------------- files
+
+    @Override
+    public byte[] readFile(String projectUpstreamId, String path) {
+        byte[] bytes = files.get(fileKey(projectUpstreamId, path));
+        if (bytes != null) {
+            return bytes;
+        }
+        if (path.matches(".*\\.(png|jpg|jpeg)$")) {
+            // 历史任务只存了路径，没有字节：按路径即时生成占位图，保证预览可用
+            String fmt = path.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(jpg|jpeg)$") ? "jpg" : "png";
+            return renderImage(path, fmt);
+        }
+        throw com.yc.studio.common.ApiException.notFound("文件");
+    }
+
+    @Override
+    public void writeFile(String projectUpstreamId, String path, byte[] bytes, String contentType) {
+        files.put(fileKey(projectUpstreamId, path), bytes);
+    }
+
+    private static String fileKey(String projectUpstreamId, String path) {
+        return projectUpstreamId + "|" + path;
+    }
+
+    private static byte[] renderImage(String seed, String format) {
+        int width = 640;
+        int height = 360;
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        int hash = Math.abs(seed.hashCode());
+        Color from = new Color(30 + hash % 60, 40 + (hash / 7) % 70, 90 + (hash / 13) % 90);
+        Color to = new Color(70 + (hash / 17) % 100, 40 + (hash / 23) % 80, 110 + (hash / 29) % 80);
+        g.setPaint(new GradientPaint(0, 0, from, width, height, to));
+        g.fillRect(0, 0, width, height);
+
+        g.setColor(new Color(255, 255, 255, 40));
+        for (int i = 0; i < 8; i++) {
+            g.fillOval(hash % width - 60 + i * 40, (hash / 3) % height, 120, 120);
+        }
+
+        g.setColor(new Color(255, 255, 255, 220));
+        g.setFont(new Font("SansSerif", Font.BOLD, 34));
+        g.drawString("YC STUDIO", 36, height / 2 - 6);
+        g.setFont(new Font("SansSerif", Font.PLAIN, 18));
+        g.setColor(new Color(255, 255, 255, 170));
+        g.drawString("mock content · " + tail(seed, 8), 36, height / 2 + 30);
+        g.dispose();
+
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(image, format, out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new IllegalStateException("render placeholder failed", e);
+        }
+    }
+
+    private static String tail(String s, int n) {
+        if (s == null) {
+            return "-";
+        }
+        return s.length() <= n ? s : s.substring(s.length() - n);
     }
 
     private static final class MockTask {
