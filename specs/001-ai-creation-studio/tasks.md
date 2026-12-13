@@ -91,7 +91,7 @@
 - [ ] T033 [US2] 单据：路径非法与 >100MB 的拒绝测试（`.../project/FileValidationTest.java`）
 - [ ] T034 [US2] 删项目：检测进行中任务并返回 `PROJECT_HAS_ACTIVE_TASKS`（`project/ProjectController.java`）
 - [ ] T035 [P] [US2] 前端项目列表 + 新建对话框（`frontend/src/views/StudioView.vue`、`components/ProjectList.vue`）
-- [ ] T036 [P] [US2] 前端节点卡片与新增节点（`frontend/src/components/NodeCard.vue`）
+- [ ] T036 [P] [US2] 前端节点列表项与新增节点（`frontend/src/views/StudioView.vue`）
 
 **Checkpoint**：US1 + US2 可演示"建项目 + 画节点"。
 
@@ -127,7 +127,7 @@
 - [ ] T049 [US4] `TaskPoller`：按 `next_poll_at` 批量查询并推进状态（`task/TaskPoller.java`）
 - [ ] T050 [P] [US4] 产物落 `asset` 表并生成下载地址（`task/AssetService.java`）
 - [ ] T051 [P] [US4] 前端生成面板：参数选择 + 预估价 + 确认弹窗（`components/ParamPanel.vue`、`CostConfirmDialog.vue`）
-- [ ] T052 [P] [US4] 前端任务卡片：轮询、预览、下载（`components/TaskCard.vue`）
+- [ ] T052 [P] [US4] 前端任务列表项：轮询、预览、下载（`frontend/src/views/TasksView.vue`）
 - [ ] T053 [US4] 测试：同 taskId 重复提交只发一次上游（`.../generation/IdempotencyTest.java`）
 
 **Checkpoint**：核心链路跑通，US4 独立可演示。
@@ -144,7 +144,7 @@
 - [ ] T056 [US5] `GenerateService` 支持 `mediaType=video` 与首帧/参考素材（`generation/GenerateService.java`）
 - [ ] T057 [P] [US5] 轮询节奏按媒体类型区分（3–5s）（`task/TaskPoller.java`）
 - [ ] T058 [P] [US5] 前端视频参数面板（模式切换联动字段）（`components/VideoParamPanel.vue`）
-- [ ] T059 [P] [US5] 前端视频预览与下载（`components/TaskCard.vue`）
+- [ ] T059 [P] [US5] 前端视频预览与下载（`frontend/src/views/TasksView.vue`）
 - [ ] T060 [US5] 测试：时长非法值的归一化与提示（`.../generation/DurationNormalizeTest.java`）
 - [ ] T061 [US5] 测试：素材超限被拦截（`.../generation/AssetLimitTest.java`）
 
@@ -248,8 +248,8 @@ Setup(Phase1)
 # 骨架阶段（T002-T008 可同时）
 T002 包结构 ∥ T004 前端初始化 ∥ T005 compose ∥ T006 init.sql ∥ T007 .gitignore
 
-# US2 前端两件套
-T035 ProjectList.vue ∥ T036 NodeCard.vue
+# US2 前端（同一页面 StudioView.vue，项目列表与节点列表项按区块拆分）
+T035 项目列表 ∥ T036 节点列表项
 
 # US6 前端
 T067 TaskCenterView.vue ∥ T068 InterruptedNotice.vue ∥ T066 后端留痕（不同文件）
