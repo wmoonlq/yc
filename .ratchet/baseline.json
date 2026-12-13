@@ -1,7 +1,7 @@
 ﻿{
-  "minTests": 52,
+  "minTests": 53,
   "maxSkipped": 0,
-  "minLineCoverage": 58.1,
+  "minLineCoverage": 59.7,
   "updatedAt": "2026-12-13",
-  "note": "Ratchet: test count may only go up. P3 Flyway adds FlywayMigrationTest (50 to 52); measured coverage 58.22%, floor 58.1."
+  "note": "Ratchet: test count may only go up. Local mock renderer (poster PNG + animated GIF) adds a GIF test (52 to 53); measured coverage 59.76%, floor raised 58.1 to 59.7."
 }

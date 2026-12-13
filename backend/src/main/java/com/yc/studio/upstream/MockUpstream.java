@@ -114,7 +114,7 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
         MockTask task = tasks.computeIfAbsent(req.taskId(), id -> {
             int base = "video".equals(req.mediaType()) ? 5000 : 2500;
             long finishAt = Instant.now().toEpochMilli() + base + ThreadLocalRandom.current().nextInt(1500);
-            MockTask t = new MockTask(id, req.nodeId(), req.mediaType(), finishAt, estimate);
+            MockTask t = new MockTask(id, req.nodeId(), req.mediaType(), finishAt, estimate, req.prompt());
             t.interrupt = req.prompt() != null && req.prompt().contains("[interrupt]");
             t.fail = req.prompt() != null && req.prompt().contains("[fail]");
             heldMp.addAndGet(estimate);
@@ -152,11 +152,12 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
                 } else if (task.interrupt) {
                     settle(task, "interrupted", null, "上游超时或服务重启，结果待核对");
                 } else {
-                    String ext = "video".equals(task.mediaType) ? "mp4" : "png";
-                    String path = "assets/" + task.nodeId + "/" + task.taskId + "-0." + ext;
-                    if (!"video".equals(task.mediaType)) {
-                        files.put(fileKey(projectUpstreamId, path), renderImage(task.taskId, "png"));
-                    }
+                    boolean video = "video".equals(task.mediaType);
+                    String path = "assets/" + task.nodeId + "/" + task.taskId + "-0." + (video ? "gif" : "png");
+                    byte[] bytes = video
+                            ? MockRenderer.animation(task.prompt, task.taskId)
+                            : MockRenderer.poster(task.prompt, task.taskId);
+                    files.put(fileKey(projectUpstreamId, path), bytes);
                     settle(task, "succeeded", path, null);
                 }
                 result.put(id, new TaskStatus(id, task.state, task.resultPath, task.message, task.costMp));
@@ -287,10 +288,15 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
         if (bytes != null) {
             return bytes;
         }
-        if (path.matches(".*\\.(png|jpg|jpeg)$")) {
-            // 历史任务只存了路径，没有字节：按路径即时生成占位图，保证预览可用
-            String fmt = path.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(jpg|jpeg)$") ? "jpg" : "png";
-            return renderImage(path, fmt);
+        String lower = path.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".gif")) {
+            return MockRenderer.animation("", path);
+        }
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return MockRenderer.posterJpeg("", path);
+        }
+        if (lower.endsWith(".png")) {
+            return MockRenderer.poster("", path);
         }
         throw com.yc.studio.common.ApiException.notFound("文件");
     }
@@ -304,56 +310,12 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
         return projectUpstreamId + "|" + path;
     }
 
-    private static byte[] renderImage(String seed, String format) {
-        int width = 640;
-        int height = 360;
-        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = image.createGraphics();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-
-        g.setColor(new Color(0xF3F4F6));
-        g.fillRect(0, 0, width, height);
-        g.setColor(new Color(0xE5E7EB));
-        g.drawRect(0, 0, width - 1, height - 1);
-
-        g.setColor(new Color(0xD1D5DB));
-        g.setStroke(new java.awt.BasicStroke(2f));
-        g.drawRoundRect(width / 2 - 40, height / 2 - 46, 80, 64, 12, 12);
-        g.drawLine(width / 2 - 24, height / 2 - 6, width / 2 - 10, height / 2 - 22);
-        g.drawLine(width / 2 - 10, height / 2 - 22, width / 2 + 6, height / 2 - 2);
-        g.drawLine(width / 2 + 6, height / 2 - 2, width / 2 + 24, height / 2 - 18);
-
-        g.setColor(new Color(0x9CA3AF));
-        g.setFont(new Font("SansSerif", Font.PLAIN, 16));
-        String label = "PLACEHOLDER";
-        int labelWidth = g.getFontMetrics().stringWidth(label);
-        g.drawString(label, (width - labelWidth) / 2, height / 2 + 42);
-        String sub = tail(seed, 8);
-        int subWidth = g.getFontMetrics().stringWidth(sub);
-        g.setColor(new Color(0xC0C4CB));
-        g.drawString(sub, (width - subWidth) / 2, height / 2 + 64);
-        g.dispose();
-
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ImageIO.write(image, format, out);
-            return out.toByteArray();
-        } catch (Exception e) {
-            throw new IllegalStateException("render placeholder failed", e);
-        }
-    }
-
-    private static String tail(String s, int n) {
-        if (s == null) {
-            return "-";
-        }
-        return s.length() <= n ? s : s.substring(s.length() - n);
-    }
 
     private static final class MockTask {
         private final String taskId;
         private final String nodeId;
         private final String mediaType;
+        private final String prompt;
         private final long finishAt;
         private long costMp;
         private String state;
@@ -363,12 +325,13 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
         private boolean fail;
         private boolean interrupt;
 
-        private MockTask(String taskId, String nodeId, String mediaType, long finishAt, long costMp) {
+        private MockTask(String taskId, String nodeId, String mediaType, long finishAt, long costMp, String prompt) {
             this.taskId = taskId;
             this.nodeId = nodeId;
             this.mediaType = mediaType;
             this.finishAt = finishAt;
             this.costMp = costMp;
+            this.prompt = prompt;
         }
     }
 }

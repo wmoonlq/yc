@@ -40,6 +40,13 @@ class MockAssetTest {
     }
 
     @Test
+    void generatedAnimationIsGif() {
+        byte[] gif = upstream.readFile("proj-1", "assets/vid-node-1/task-0.gif");
+        assertThat(gif.length).isGreaterThan(1000);
+        assertThat(new String(gif, 0, 6, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("GIF89a");
+    }
+
+    @Test
     void unknownBinaryPathIsNotFound() {
         assertThatThrownBy(() -> upstream.readFile("proj-1", "assets/x.mp4"))
                 .isInstanceOf(ApiException.class);

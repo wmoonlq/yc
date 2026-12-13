@@ -1,9 +1,23 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSession } from './stores/session'
+import { api } from './api/http'
 
 const session = useSession()
 const router = useRouter()
+const upstreamMode = ref('')
+
+onMounted(async () => {
+  try {
+    const status = await api.get<{ upstreamMode?: string }>('/system/status')
+    upstreamMode.value = status.upstreamMode || ''
+  } catch {
+    upstreamMode.value = ''
+  }
+})
+
+const showMock = () => !!session.user && upstreamMode.value === 'mock'
 
 async function logout() {
   await session.logout()
@@ -12,7 +26,7 @@ async function logout() {
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :style="{ '--mock-height': showMock() ? '28px' : '0px' }">
     <header v-if="session.user" class="topbar">
       <div class="brand">影创工作台</div>
       <nav class="nav">
@@ -27,7 +41,12 @@ async function logout() {
         <button class="ghost" @click="logout">退出</button>
       </div>
     </header>
-    <main :class="['content', { 'with-bar': session.user }]">
+
+    <div v-if="showMock()" class="mockbar">
+      模拟模式：未连接真实上游，生成结果为占位图（切换方式：<code>yc.upstream.mode=http</code>）
+    </div>
+
+    <main :class="['content', { 'with-bar': session.user, 'with-mock': showMock() }]">
       <RouterView />
     </main>
   </div>
@@ -82,7 +101,34 @@ async function logout() {
   gap: 10px;
 }
 
+.mockbar {
+  position: fixed;
+  top: 52px;
+  left: 0;
+  right: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 12px;
+  z-index: 19;
+}
+
+.mockbar code {
+  background: rgba(146, 64, 14, 0.08);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
 .content.with-bar {
   padding-top: 52px;
+}
+
+.content.with-mock {
+  padding-top: 80px;
 }
 </style>

@@ -419,6 +419,17 @@ function isImageNode(n: CanvasItem) {
   return n.type === 'remote-imageGenerationNode'
 }
 
+function latestOf(n: CanvasItem) {
+  return latestByNode.value.get(n.nodeId) || null
+}
+
+function renderable(task: Task | null) {
+  const path = task?.resultPath
+  if (!path) return false
+  if (!/\.(png|jpe?g|gif)$/i.test(path)) return false
+  return !broken.value[path]
+}
+
 function fileUrl(path: string) {
   if (!current.value) return ''
   return `/api/projects/${current.value.publicId}/files/download?path=${encodeURIComponent(path)}`
@@ -553,19 +564,15 @@ onUnmounted(() => {
               <button class="icon danger" title="删除" @click.stop="removeNode(n.nodeId)">×</button>
             </header>
 
-            <div class="node-thumb" :class="stateTone(latestByNode.get(n.nodeId)?.state)">
+            <div class="node-thumb" :class="stateTone(latestOf(n)?.state)">
               <img
-                v-if="
-                  isImageNode(n) &&
-                  latestByNode.get(n.nodeId)?.state === 'SUCCEEDED' &&
-                  latestByNode.get(n.nodeId)?.resultPath &&
-                  !broken[latestByNode.get(n.nodeId)!.resultPath!]
-                "
-                :src="fileUrl(latestByNode.get(n.nodeId)!.resultPath!)"
+                v-if="latestOf(n)?.state === 'SUCCEEDED' && renderable(latestOf(n))"
+                :src="fileUrl(latestOf(n)!.resultPath!)"
                 :alt="n.nodeId"
-                @error="onImgError(latestByNode.get(n.nodeId)!.resultPath!)"
+                @error="onImgError(latestOf(n)!.resultPath!)"
               />
-              <span v-else class="thumb-hint">{{ stateLabel(latestByNode.get(n.nodeId)?.state) }}</span>
+              <span v-else class="thumb-hint">{{ stateLabel(latestOf(n)?.state) }}</span>
+              <span v-if="latestOf(n)?.resultPath?.endsWith('.gif')" class="thumb-tag">模拟动画</span>
             </div>
 
             <footer class="node-foot">
@@ -910,6 +917,17 @@ onUnmounted(() => {
 
 .thumb-hint {
   color: var(--muted);
+}
+
+.thumb-tag {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  color: #fff;
+  background: rgba(17, 24, 39, 0.55);
 }
 
 .node-foot {
