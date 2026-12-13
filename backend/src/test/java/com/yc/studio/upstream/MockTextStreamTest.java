@@ -1,15 +1,17 @@
 package com.yc.studio.upstream;
 
+import com.yc.studio.observability.UpstreamCallRecorder;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 class MockTextStreamTest {
 
-    private final MockUpstream upstream = new MockUpstream();
+    private final MockUpstream upstream = new MockUpstream(mock(UpstreamCallRecorder.class));
 
     private List<SseEvent> collect(String prompt) {
         List<SseEvent> events = new ArrayList<>();

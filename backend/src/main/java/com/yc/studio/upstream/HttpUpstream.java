@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.yc.studio.common.ApiException;
 import com.yc.studio.common.Json;
 import com.yc.studio.config.YcProperties;
+import com.yc.studio.observability.UpstreamCallRecorder;
+import com.yc.studio.observability.UpstreamCallSupport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -28,7 +30,7 @@ import java.util.*;
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "yc.upstream.mode", havingValue = "http")
-public class HttpUpstream implements UpstreamPort {
+public class HttpUpstream extends UpstreamCallSupport implements UpstreamPort {
 
     private static final List<String> IMAGE_RATIOS = List.of("16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3");
 
@@ -37,7 +39,8 @@ public class HttpUpstream implements UpstreamPort {
     private final Object loginLock = new Object();
     private volatile boolean loggedIn;
 
-    public HttpUpstream(YcProperties props) {
+    public HttpUpstream(YcProperties props, UpstreamCallRecorder recorder) {
+        super(recorder);
         this.props = props;
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(props.getUpstream().getConnectTimeoutMs()))
@@ -62,6 +65,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public List<ModelDef> models() {
+        return call("models", this::loadModels);
+    }
+
+    private List<ModelDef> loadModels() {
         JsonNode root = request("GET", "/api/creator-models?available=1", null, null);
         JsonNode arr = root.isArray() ? root : root.path("data");
         List<ModelDef> list = new ArrayList<>();
@@ -90,6 +97,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public PriceResult price(PriceReq req) {
+        return call("price", () -> doPrice(req));
+    }
+
+    private PriceResult doPrice(PriceReq req) {
         ObjectNode body = Json.MAPPER.createObjectNode();
         body.put("mediaType", req.mediaType());
         body.put("providerId", req.providerId());
@@ -112,6 +123,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public SubmitResult generate(GenRequest req) {
+        return call("generate", () -> doGenerate(req));
+    }
+
+    private SubmitResult doGenerate(GenRequest req) {
         ObjectNode body = Json.MAPPER.createObjectNode();
         body.put("taskId", req.taskId());
         body.put("nodeId", req.nodeId());
@@ -146,6 +161,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public Map<String, TaskStatus> status(String projectUpstreamId, Collection<String> taskIds) {
+        return call("status", () -> doStatus(projectUpstreamId, taskIds));
+    }
+
+    private Map<String, TaskStatus> doStatus(String projectUpstreamId, Collection<String> taskIds) {
         Map<String, TaskStatus> result = new HashMap<>();
         if (taskIds == null || taskIds.isEmpty()) {
             return result;
@@ -183,6 +202,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public void cancel(String projectUpstreamId, String taskId) {
+        run("cancel", () -> doCancel(projectUpstreamId, taskId));
+    }
+
+    private void doCancel(String projectUpstreamId, String taskId) {
         ObjectNode body = Json.MAPPER.createObjectNode();
         body.put("taskId", taskId);
         request("POST", "/api/projects/" + projectUpstreamId + "/canvas-ai?op=cancel", body, null);
@@ -190,6 +213,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public PointsSnapshot points() {
+        return call("points", this::loadPoints);
+    }
+
+    private PointsSnapshot loadPoints() {
         JsonNode root = request("GET", "/api/points?view=profile", null, null);
         JsonNode data = root.has("data") ? root.path("data") : root;
         return new PointsSnapshot(
@@ -201,6 +228,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public String createProject(String name, String ratio, String resolution, String styleJson) {
+        return call("createProject", () -> doCreateProject(name, ratio, resolution, styleJson));
+    }
+
+    private String doCreateProject(String name, String ratio, String resolution, String styleJson) {
         ObjectNode body = Json.MAPPER.createObjectNode();
         body.put("name", name);
         body.put("mode", "manual");
@@ -214,17 +245,29 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public void deleteProject(String upstreamId) {
+        run("deleteProject", () -> doDeleteProject(upstreamId));
+    }
+
+    private void doDeleteProject(String upstreamId) {
         request("DELETE", "/api/projects/" + upstreamId, null, null);
     }
 
     @Override
     public void writeCanvas(String upstreamId, String canvasJson) {
+        run("writeCanvas", () -> doWriteCanvas(upstreamId, canvasJson));
+    }
+
+    private void doWriteCanvas(String upstreamId, String canvasJson) {
         request("PUT", "/api/projects/" + upstreamId + "/canvas-runtime?op=write&path=workspace.json",
                 canvasJson, null);
     }
 
     @Override
     public void textStream(TextCall call, java.util.function.Consumer<SseEvent> sink) {
+        run("textStream", () -> doTextStream(call, sink));
+    }
+
+    private void doTextStream(TextCall call, java.util.function.Consumer<SseEvent> sink) {
         try {
             ensureLogin();
             ObjectNode body = Json.MAPPER.createObjectNode();
@@ -256,6 +299,7 @@ public class HttpUpstream implements UpstreamPort {
 
             HttpResponse<java.util.stream.Stream<String>> response =
                     http.send(request, HttpResponse.BodyHandlers.ofLines());
+            observeStatus(response.statusCode());
             if (response.statusCode() >= 400) {
                 throw ApiException.upstream("UPSTREAM_ERROR",
                         "文本流返回 " + response.statusCode());
@@ -314,6 +358,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public byte[] readFile(String projectUpstreamId, String path) {
+        return call("readFile", () -> doReadFile(projectUpstreamId, path));
+    }
+
+    private byte[] doReadFile(String projectUpstreamId, String path) {
         try {
             ensureLogin();
             String encoded = java.net.URLEncoder.encode(path, StandardCharsets.UTF_8).replace("+", "%20");
@@ -324,6 +372,7 @@ public class HttpUpstream implements UpstreamPort {
                     .GET()
                     .build();
             HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            observeStatus(response.statusCode());
             if (response.statusCode() >= 400) {
                 throw ApiException.upstream("UPSTREAM_ERROR", "读取文件失败: HTTP " + response.statusCode());
             }
@@ -337,6 +386,10 @@ public class HttpUpstream implements UpstreamPort {
 
     @Override
     public void writeFile(String projectUpstreamId, String path, byte[] bytes, String contentType) {
+        run("writeFile", () -> doWriteFile(projectUpstreamId, path, bytes, contentType));
+    }
+
+    private void doWriteFile(String projectUpstreamId, String path, byte[] bytes, String contentType) {
         try {
             ensureLogin();
             String encoded = java.net.URLEncoder.encode(path, StandardCharsets.UTF_8).replace("+", "%20");
@@ -349,6 +402,7 @@ public class HttpUpstream implements UpstreamPort {
                     .build();
             HttpResponse<String> response = http.send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            observeStatus(response.statusCode());
             if (response.statusCode() >= 400) {
                 throw ApiException.upstream("UPSTREAM_ERROR", "写入文件失败: HTTP " + response.statusCode());
             }
@@ -422,6 +476,7 @@ public class HttpUpstream implements UpstreamPort {
             HttpResponse<String> res = http.send(builder.build(),
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             int code = res.statusCode();
+            observeStatus(code);
             if (code == 401 || code == 403) {
                 return null;
             }
