@@ -1,5 +1,6 @@
 package com.yc.studio.observability;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.yc.studio.common.ApiException;
 import com.yc.studio.common.Current;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +23,8 @@ public class UpstreamCallLogController {
 
     private final UpstreamCallLogRepository logs;
 
+    /** 固定返回全部字段：errorCode/traceId 为空时也保留键，便于前端稳定渲染。 */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public record CallLogView(String endpoint, int httpStatus, int durationMs, String errorCode,
                               String traceId, LocalDateTime createdAt) {
     }

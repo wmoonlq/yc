@@ -110,6 +110,7 @@ class UpstreamCallLogTest {
         assertThat(generateCall).isNotNull();
         assertThat(generateCall.get("httpStatus").asInt()).isEqualTo(200);
         assertThat(generateCall.get("durationMs").asInt()).isGreaterThanOrEqualTo(0);
+        assertThat(generateCall.has("errorCode")).isTrue();
         assertThat(generateCall.get("traceId").asText()).isNotBlank();
         assertThat(generateCall.get("createdAt").asText()).isNotBlank();
     }
