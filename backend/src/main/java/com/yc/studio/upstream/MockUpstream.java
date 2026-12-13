@@ -52,6 +52,8 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
     private final Map<String, String> projects = new ConcurrentHashMap<>();
     private final Map<String, String> canvases = new ConcurrentHashMap<>();
     private final Map<String, byte[]> files = new ConcurrentHashMap<>();
+    private static final java.nio.file.Path FILE_ROOT =
+            java.nio.file.Paths.get("data", "mock-files");
     private final AtomicLong spentMp = new AtomicLong(0);
     private final AtomicLong heldMp = new AtomicLong(0);
 
@@ -157,7 +159,7 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
                     byte[] bytes = video
                             ? MockRenderer.animation(task.prompt, task.taskId)
                             : MockRenderer.poster(task.prompt, task.taskId);
-                    files.put(fileKey(projectUpstreamId, path), bytes);
+                    putFile(fileKey(projectUpstreamId, path), bytes);
                     settle(task, "succeeded", path, null);
                 }
                 result.put(id, new TaskStatus(id, task.state, task.resultPath, task.message, task.costMp));
@@ -284,7 +286,7 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
     }
 
     private byte[] doReadFile(String projectUpstreamId, String path) {
-        byte[] bytes = files.get(fileKey(projectUpstreamId, path));
+        byte[] bytes = getFile(fileKey(projectUpstreamId, path));
         if (bytes != null) {
             return bytes;
         }
@@ -303,7 +305,50 @@ public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
 
     @Override
     public void writeFile(String projectUpstreamId, String path, byte[] bytes, String contentType) {
-        run("writeFile", () -> files.put(fileKey(projectUpstreamId, path), bytes));
+        run("writeFile", () -> putFile(fileKey(projectUpstreamId, path), bytes));
+    }
+
+    private void putFile(String key, byte[] bytes) {
+        files.put(key, bytes);
+        try {
+            java.nio.file.Path target = FILE_ROOT.resolve(hash(key) + ".bin");
+            java.nio.file.Files.createDirectories(FILE_ROOT);
+            java.nio.file.Files.write(target, bytes);
+        } catch (Exception e) {
+            log.warn("mock file persist failed: {}", e.getMessage());
+        }
+    }
+
+    private byte[] getFile(String key) {
+        byte[] memory = files.get(key);
+        if (memory != null) {
+            return memory;
+        }
+        try {
+            java.nio.file.Path target = FILE_ROOT.resolve(hash(key) + ".bin");
+            if (java.nio.file.Files.exists(target)) {
+                byte[] bytes = java.nio.file.Files.readAllBytes(target);
+                files.put(key, bytes);
+                return bytes;
+            }
+        } catch (Exception e) {
+            log.warn("mock file read failed: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private static String hash(String key) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 16; i++) {
+                sb.append(String.format("%02x", digest[i]));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(key.hashCode());
+        }
     }
 
     private static String fileKey(String projectUpstreamId, String path) {

@@ -1,7 +1,7 @@
 ﻿{
-  "minTests": 53,
-  "maxSkipped": 0,
-  "minLineCoverage": 59.7,
-  "updatedAt": "2026-12-13",
-  "note": "Ratchet: test count may only go up. Local mock renderer (poster PNG + animated GIF) adds a GIF test (52 to 53); measured coverage 59.76%, floor raised 58.1 to 59.7."
+    "minTests":  53,
+    "maxSkipped":  0,
+    "minLineCoverage":  59.9,
+    "updatedAt":  "2026-12-13",
+    "note":  "Ratchet: test count may only go up. Mock asset files now persist to data/mock-files; measured coverage 59.93%, floor 59.9."
 }
