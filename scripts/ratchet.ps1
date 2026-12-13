@@ -1,17 +1,23 @@
+param(
+    [string]$BaselinePath = ''
+)
+
 # Ratchet check: tests may not shrink, coverage may not drop.
-# Usage: run after `mvn verify` (surefire reports + jacoco csv must exist).
+# Run after `mvn verify` (surefire reports + jacoco csv must exist).
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
-$baselineFile = Join-Path $root '.ratchet\baseline.json'
-$surefire = Join-Path $root 'backend\target\surefire-reports'
-$jacocoCsv = Join-Path $root 'backend\target\site\jacoco\jacoco.csv'
+if ([string]::IsNullOrWhiteSpace($BaselinePath)) {
+    $BaselinePath = [IO.Path]::Combine($root, '.ratchet', 'baseline.json')
+}
+$surefire = [IO.Path]::Combine($root, 'backend', 'target', 'surefire-reports')
+$jacocoCsv = [IO.Path]::Combine($root, 'backend', 'target', 'site', 'jacoco', 'jacoco.csv')
 
-if (-not (Test-Path $baselineFile)) { throw "missing $baselineFile" }
+if (-not (Test-Path $BaselinePath)) { throw "missing baseline: $BaselinePath" }
 if (-not (Test-Path $surefire)) { throw "missing surefire reports; run: mvn -f backend/pom.xml verify" }
 if (-not (Test-Path $jacocoCsv)) { throw "missing jacoco report; run: mvn -f backend/pom.xml verify" }
 
-$baseline = Get-Content $baselineFile -Raw | ConvertFrom-Json
+$baseline = Get-Content $BaselinePath -Raw | ConvertFrom-Json
 
 $tests = 0
 $failures = 0

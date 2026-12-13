@@ -5,6 +5,7 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build-and-ratchet:
@@ -25,6 +26,22 @@ jobs:
       - name: Ratchet (tests must not shrink, coverage must not drop)
         shell: pwsh
         run: ./scripts/ratchet.ps1
+
+      # 棘轮自测：基线故意调到不可能达到的值，脚本必须失败。
+      # 这一条保证"棘轮真的会拦"，而不是永远打印 OK。
+      - name: Ratchet self-test (must fail on impossible baseline)
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'baseline-impossible.json'
+          '{"minTests":999999,"maxSkipped":0,"minLineCoverage":99.9}' |
+            Out-File -FilePath $tmp -Encoding utf8
+          ./scripts/ratchet.ps1 -BaselinePath $tmp
+          if ($LASTEXITCODE -eq 0) {
+            Write-Error 'ratchet self-test should have failed but returned 0'
+            exit 1
+          }
+          Write-Host 'ratchet self-test OK (correctly rejected impossible baseline)'
+          exit 0
 
       - name: Upload test reports
         if: always()
