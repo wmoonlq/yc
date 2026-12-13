@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, ApiError } from '../api/http'
+import { mediaLabel, points, stateLabel, stateTone } from '../utils/labels'
 
 interface Task {
   taskId: string
@@ -62,10 +63,7 @@ async function recheck(task: Task) {
 }
 
 function tagClass(s: string) {
-  if (s === 'SUCCEEDED') return 'ok'
-  if (s === 'FAILED' || s === 'INTERRUPTED') return 'err'
-  if (s === 'CANCELLED') return 'warn'
-  return ''
+  return stateTone(s)
 }
 
 const hint = computed(() => {
@@ -92,7 +90,7 @@ onUnmounted(() => {
       <div class="panel-body">
         <div class="row" style="margin-bottom: 12px">
           <select v-model="state" style="max-width: 180px" @change="load">
-            <option v-for="s in states" :key="s" :value="s">{{ s || '全部状态' }}</option>
+            <option v-for="s in states" :key="s" :value="s">{{ s ? stateLabel(s) : '全部状态' }}</option>
           </select>
           <select v-model="mediaType" style="max-width: 160px" @change="load">
             <option value="">全部类型</option>
@@ -122,9 +120,9 @@ onUnmounted(() => {
             <tr v-for="t in tasks" :key="t.taskId">
               <td class="mono">{{ t.taskId.slice(-6) }}</td>
               <td>{{ t.nodeId }}</td>
-              <td>{{ t.mediaType === 'image' ? '图片' : '视频' }}</td>
-              <td><span class="tag" :class="tagClass(t.state)">{{ t.state }}</span></td>
-              <td>{{ t.costMp ? (Number(t.costMp) / 1000).toFixed(3) : '-' }}</td>
+              <td>{{ mediaLabel(t.mediaType) }}</td>
+              <td><span class="tag" :class="tagClass(t.state)">{{ stateLabel(t.state) }}</span></td>
+              <td>{{ points(t.costMp) }}</td>
               <td class="mono small">{{ t.resultPath || t.errorMessage || '-' }}</td>
               <td>
                 <button
