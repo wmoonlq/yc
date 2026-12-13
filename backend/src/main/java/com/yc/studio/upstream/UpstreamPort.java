@@ -37,6 +37,13 @@ public interface UpstreamPort {
 
     void writeCanvas(String upstreamId, String canvasJson);
 
+    /** 文本流：阻塞式消费上游事件（调用方负责放进独立线程池）。 */
+    void textStream(TextCall call, java.util.function.Consumer<SseEvent> sink);
+
+    record TextCall(String requestId, String projectUpstreamId, String providerId, String modelId,
+                    String prompt, String systemPrompt, List<Map<String, String>> history) {
+    }
+
     record ModelDef(String providerId, String modelId, String capability,
                     List<String> sizes, List<String> ratios,
                     List<String> resolutions, List<Integer> durations, List<String> modes) {

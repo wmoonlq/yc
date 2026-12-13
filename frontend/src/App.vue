@@ -20,6 +20,7 @@ async function logout() {
       </div>
       <nav class="nav">
         <RouterLink to="/">创作</RouterLink>
+        <RouterLink to="/text">文本</RouterLink>
         <RouterLink to="/tasks">任务</RouterLink>
         <RouterLink to="/usage">用量</RouterLink>
       </nav>

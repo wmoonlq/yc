@@ -187,6 +187,43 @@ public class MockUpstream implements UpstreamPort {
         canvases.put(upstreamId, canvasJson);
     }
 
+    @Override
+    public void textStream(TextCall call, java.util.function.Consumer<SseEvent> sink) {
+        String base = call.prompt() == null ? "" : call.prompt().replace("[reset]", "").trim();
+        String answer = "【模拟】关于「" + base + "」的画面建议：太行山的秋天，金色杨树林在晨雾中层层退远，"
+                + "镜头缓慢推近，暖色调，35mm 电影质感。";
+        boolean withReset = call.prompt() != null && call.prompt().contains("[reset]");
+        int resetAt = answer.length() / 2;
+        boolean resetSent = false;
+
+        for (int i = 0; i < answer.length(); i += 6) {
+            int end = Math.min(answer.length(), i + 6);
+            if (withReset && !resetSent && i >= resetAt) {
+                sink.accept(SseEvent.reset());
+                resetSent = true;
+            }
+            sink.accept(SseEvent.text(answer.substring(i, end)));
+            sleep(45);
+        }
+        if (withReset && !resetSent) {
+            sink.accept(SseEvent.reset());
+            for (int i = 0; i < answer.length(); i += 6) {
+                int end = Math.min(answer.length(), i + 6);
+                sink.accept(SseEvent.text(answer.substring(i, end)));
+                sleep(20);
+            }
+        }
+        sink.accept(SseEvent.done(answer));
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private static final class MockTask {
         private final String taskId;
         private final String nodeId;

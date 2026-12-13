@@ -28,11 +28,35 @@
 | `QuotaGuardTest` | 4 | 平台余额熔断、个人日配额、并发上限、全部通过 |
 | `AuthTokenTest` | 4 | 加盐哈希、令牌往返、篡改拒绝、跨密钥拒绝 |
 | `MvpFlowTest` | 3 | 注册/登录 → 越权 404 → 提交 → 409 NODE_BUSY → 400 DURATION_NOT_ALLOWED → 轮询成功 → 记账 → 未登录 401 → 管理端 |
+| `MockTextStreamTest` | 2 | 文本流事件序列、reset 重放 |
+| `TextStreamFlowTest` | 2 | SSE 端到端（含 reset）、未知模型 400 |
 
 ```
-Tests run: 19, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
+
+## 棘轮（质量门禁）
+
+| 机制 | 位置 | 规则 |
+|---|---|---|
+| 覆盖率地板 | `backend/pom.xml` → `jacoco.line.minimum` | 行覆盖率不得低于 54.8% |
+| 测试数棘轮 | `.ratchet/baseline.json` + `scripts/ratchet.ps1` | 用例数不得少于 23，跳过数必须为 0 |
+| CI | `.github/workflows/ci.yml` | push/PR 跑 `mvn verify` + ratchet |
+
+已验证负向行为：把基线临时提到 99% → `RATCHET FAILED`，退出码 1。
+
+## Phase 进度
+
+| Phase | 内容 | 状态 |
+|---|---|---|
+| P1 | 文本流式（SSE 透传 + reset） | ✅ 完成 |
+| P2 | 文件上传 / 产物下载预览 | 待做 |
+| P3 | Flyway + MySQL | 待做 |
+| P4 | 真实上游联调 | ⛔ 等网络 |
+| P5 | 可观测与体验 | 待做 |
+
+详见 `docs/development-plan.md`。
 
 ## 实测结论
 

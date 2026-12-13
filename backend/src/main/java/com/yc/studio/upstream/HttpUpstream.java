@@ -215,6 +215,84 @@ public class HttpUpstream implements UpstreamPort {
                 canvasJson, null);
     }
 
+    @Override
+    public void textStream(TextCall call, java.util.function.Consumer<SseEvent> sink) {
+        try {
+            ensureLogin();
+            ObjectNode body = Json.MAPPER.createObjectNode();
+            body.put("requestId", call.requestId());
+            body.put("providerId", call.providerId());
+            body.put("modelId", call.modelId());
+            body.put("prompt", call.prompt());
+            ObjectNode ctx = body.putObject("context");
+            if (call.systemPrompt() != null && !call.systemPrompt().isBlank()) {
+                ctx.put("systemPrompt", call.systemPrompt());
+            }
+            ArrayNode messages = ctx.putArray("messages");
+            if (call.history() != null) {
+                for (Map<String, String> m : call.history()) {
+                    ObjectNode msg = messages.addObject();
+                    msg.put("role", m.getOrDefault("role", "user"));
+                    msg.put("content", m.getOrDefault("content", ""));
+                }
+            }
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(props.getUpstream().getBaseUrl()
+                            + "/api/projects/" + call.projectUpstreamId() + "/canvas-ai?op=text"))
+                    .timeout(Duration.ofMinutes(10))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "text/event-stream")
+                    .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8))
+                    .build();
+
+            HttpResponse<java.util.stream.Stream<String>> response =
+                    http.send(request, HttpResponse.BodyHandlers.ofLines());
+            if (response.statusCode() >= 400) {
+                throw ApiException.upstream("UPSTREAM_ERROR",
+                        "文本流返回 " + response.statusCode());
+            }
+            try (java.util.stream.Stream<String> lines = response.body()) {
+                lines.forEach(line -> {
+                    if (line == null || !line.startsWith("data:")) {
+                        return;
+                    }
+                    String payload = line.substring(5).trim();
+                    if (payload.isEmpty() || "[DONE]".equals(payload)) {
+                        return;
+                    }
+                    try {
+                        JsonNode node = Json.MAPPER.readTree(payload);
+                        JsonNode ev = node.has("event") ? node.path("event") : node;
+                        String type = text(ev, "type");
+                        if (type == null) {
+                            return;
+                        }
+                        switch (type) {
+                            case "text" -> sink.accept(SseEvent.text(nonNull(text(ev, "delta"))));
+                            case "reset" -> sink.accept(SseEvent.reset());
+                            case "done" -> sink.accept(SseEvent.done(text(ev, "answer")));
+                            case "error" -> sink.accept(SseEvent.error(text(ev, "notice")));
+                            default -> {
+                                // 未知事件忽略，保持前向兼容
+                            }
+                        }
+                    } catch (Exception ignored) {
+                        // 单行解析失败不影响后续事件
+                    }
+                });
+            }
+        } catch (ApiException e) {
+            throw e;
+        } catch (Exception e) {
+            throw ApiException.upstream("UPSTREAM_UNAVAILABLE", "文本流调用失败: " + e.getMessage());
+        }
+    }
+
+    private static String nonNull(String s) {
+        return s == null ? "" : s;
+    }
+
     // ---------------------------------------------------------------- http core
 
     private void ensureLogin() {

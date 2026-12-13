@@ -1,0 +1,7 @@
+{
+  "minTests": 23,
+  "maxSkipped": 0,
+  "minLineCoverage": 54.8,
+  "updatedAt": "2026-12-13",
+  "note": "Ratchet: test count and line coverage may only go up. Lowering any value requires a written justification in the commit message."
+}
