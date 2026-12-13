@@ -1,6 +1,8 @@
 package com.yc.studio.upstream;
 
 import com.yc.studio.common.Ids;
+import com.yc.studio.observability.UpstreamCallRecorder;
+import com.yc.studio.observability.UpstreamCallSupport;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -21,11 +23,12 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * 本地模拟上游：形状与真实上游一致，用于在无网络环境下跑通完整链路。
  * <p>约定：prompt 含 {@code [fail]} 时任务失败；含 {@code [interrupt]} 时进入 interrupted。
+ * <p>每个 public 方法都通过 {@link UpstreamCallSupport} 留痕，端点为方法名。
  */
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "yc.upstream.mode", havingValue = "mock", matchIfMissing = true)
-public class MockUpstream implements UpstreamPort {
+public class MockUpstream extends UpstreamCallSupport implements UpstreamPort {
 
     private static final List<String> IMAGE_RATIOS =
             List.of("16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3");
@@ -52,6 +55,10 @@ public class MockUpstream implements UpstreamPort {
     private final AtomicLong spentMp = new AtomicLong(0);
     private final AtomicLong heldMp = new AtomicLong(0);
 
+    public MockUpstream(UpstreamCallRecorder recorder) {
+        super(recorder);
+    }
+
     @Override
     public String mode() {
         return "mock";
@@ -64,11 +71,16 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public List<ModelDef> models() {
-        return catalog;
+        return call("models", () -> catalog);
     }
 
     @Override
     public PriceResult price(PriceReq req) {
+        return call("price", () -> computePrice(req));
+    }
+
+    /** 内部估价不走留痕（generate 会单独记一条 generate），避免一条提交出现两行 price。 */
+    private PriceResult computePrice(PriceReq req) {
         if ("video".equals(req.mediaType())) {
             int requested = req.duration() == null ? VIDEO_DURATIONS.get(0) : req.duration();
             int normalized = VIDEO_DURATIONS.stream().filter(d -> d >= requested).findFirst()
@@ -92,8 +104,12 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public SubmitResult generate(GenRequest req) {
-        long estimate = price(new PriceReq(req.projectUpstreamId(), req.mediaType(), req.providerId(), req.modelId(),
-                req.size(), req.resolution(), req.ratio(), req.duration())).estimateMp();
+        return call("generate", () -> doGenerate(req));
+    }
+
+    private SubmitResult doGenerate(GenRequest req) {
+        long estimate = computePrice(new PriceReq(req.projectUpstreamId(), req.mediaType(), req.providerId(),
+                req.modelId(), req.size(), req.resolution(), req.ratio(), req.duration())).estimateMp();
 
         MockTask task = tasks.computeIfAbsent(req.taskId(), id -> {
             int base = "video".equals(req.mediaType()) ? 5000 : 2500;
@@ -110,6 +126,10 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public Map<String, TaskStatus> status(String projectUpstreamId, Collection<String> taskIds) {
+        return call("status", () -> doStatus(projectUpstreamId, taskIds));
+    }
+
+    private Map<String, TaskStatus> doStatus(String projectUpstreamId, Collection<String> taskIds) {
         Map<String, TaskStatus> result = new HashMap<>();
         long now = Instant.now().toEpochMilli();
         for (String id : taskIds) {
@@ -161,6 +181,10 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public void cancel(String projectUpstreamId, String taskId) {
+        run("cancel", () -> doCancel(taskId));
+    }
+
+    private void doCancel(String taskId) {
         MockTask task = tasks.get(taskId);
         if (task != null) {
             synchronized (task) {
@@ -174,6 +198,10 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public PointsSnapshot points() {
+        return call("points", this::doPoints);
+    }
+
+    private PointsSnapshot doPoints() {
         long spent = spentMp.get();
         long held = Math.max(0, heldMp.get());
         long available = INITIAL_BALANCE_MP - spent - held;
@@ -182,6 +210,10 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public String createProject(String name, String ratio, String resolution, String styleJson) {
+        return call("createProject", () -> doCreateProject(name));
+    }
+
+    private String doCreateProject(String name) {
         String id = "mock-proj-" + Ids.shortId(8).toLowerCase(Locale.ROOT);
         projects.put(id, name);
         return id;
@@ -189,17 +221,25 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public void deleteProject(String upstreamId) {
+        run("deleteProject", () -> doDeleteProject(upstreamId));
+    }
+
+    private void doDeleteProject(String upstreamId) {
         projects.remove(upstreamId);
         canvases.remove(upstreamId);
     }
 
     @Override
     public void writeCanvas(String upstreamId, String canvasJson) {
-        canvases.put(upstreamId, canvasJson);
+        run("writeCanvas", () -> canvases.put(upstreamId, canvasJson));
     }
 
     @Override
     public void textStream(TextCall call, java.util.function.Consumer<SseEvent> sink) {
+        run("textStream", () -> doTextStream(call, sink));
+    }
+
+    private void doTextStream(TextCall call, java.util.function.Consumer<SseEvent> sink) {
         String base = call.prompt() == null ? "" : call.prompt().replace("[reset]", "").trim();
         String answer = "【模拟】关于「" + base + "」的画面建议：太行山的秋天，金色杨树林在晨雾中层层退远，"
                 + "镜头缓慢推近，暖色调，35mm 电影质感。";
@@ -239,6 +279,10 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public byte[] readFile(String projectUpstreamId, String path) {
+        return call("readFile", () -> doReadFile(projectUpstreamId, path));
+    }
+
+    private byte[] doReadFile(String projectUpstreamId, String path) {
         byte[] bytes = files.get(fileKey(projectUpstreamId, path));
         if (bytes != null) {
             return bytes;
@@ -253,7 +297,7 @@ public class MockUpstream implements UpstreamPort {
 
     @Override
     public void writeFile(String projectUpstreamId, String path, byte[] bytes, String contentType) {
-        files.put(fileKey(projectUpstreamId, path), bytes);
+        run("writeFile", () -> files.put(fileKey(projectUpstreamId, path), bytes));
     }
 
     private static String fileKey(String projectUpstreamId, String path) {
