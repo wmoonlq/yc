@@ -1,0 +1,20 @@
+# build
+backend/target/
+frontend/node_modules/
+frontend/dist/
+
+# runtime
+backend/data/
+*.log
+run.log
+
+# env / secret
+.env
+docker/.env
+
+# os / ide
+.idea/
+.vscode/
+*.iml
+Thumbs.db
+.DS_Store

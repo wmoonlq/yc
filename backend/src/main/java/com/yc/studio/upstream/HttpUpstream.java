@@ -1,0 +1,361 @@
+package com.yc.studio.upstream;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.yc.studio.common.ApiException;
+import com.yc.studio.common.Json;
+import com.yc.studio.config.YcProperties;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.*;
+
+/**
+ * 真实上游客户端。仅在 {@code yc.upstream.mode=http} 时启用。
+ * <p>注意：上游响应字段存在未文档化部分（G-01），这里采用宽松解析并提供降级默认值；
+ * 网络打通后需按 {@code quickstart.md} 的 K-01~K-10 逐条校准。
+ */
+@Slf4j
+@Component
+@ConditionalOnProperty(name = "yc.upstream.mode", havingValue = "http")
+public class HttpUpstream implements UpstreamPort {
+
+    private static final List<String> IMAGE_RATIOS = List.of("16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3");
+
+    private final YcProperties props;
+    private final HttpClient http;
+    private final Object loginLock = new Object();
+    private volatile boolean loggedIn;
+
+    public HttpUpstream(YcProperties props) {
+        this.props = props;
+        this.http = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofMillis(props.getUpstream().getConnectTimeoutMs()))
+                .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
+                .build();
+    }
+
+    @Override
+    public String mode() {
+        return "http";
+    }
+
+    @Override
+    public boolean healthy() {
+        try {
+            request("GET", "/api/health", null, null);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override
+    public List<ModelDef> models() {
+        JsonNode root = request("GET", "/api/creator-models?available=1", null, null);
+        JsonNode arr = root.isArray() ? root : root.path("data");
+        List<ModelDef> list = new ArrayList<>();
+        if (!arr.isArray()) {
+            return list;
+        }
+        for (JsonNode n : arr) {
+            String capability = text(n, "capability");
+            List<String> sizes = strings(n.path("sizes"),
+                    "image".equals(capability) ? List.of("1K", "2K") : List.of());
+            List<String> ratios = strings(n.path("ratios"),
+                    "video".equals(capability) ? List.of("16:9", "9:16", "1:1") :
+                            ("image".equals(capability) ? IMAGE_RATIOS : List.of()));
+            list.add(new ModelDef(
+                    text(n, "providerId"),
+                    text(n, "modelName"),
+                    capability,
+                    sizes,
+                    ratios,
+                    strings(n.path("supportedResolutions"), List.of()),
+                    ints(n.path("videoDurations")),
+                    strings(n.path("generationModes"), List.of())));
+        }
+        return list;
+    }
+
+    @Override
+    public PriceResult price(PriceReq req) {
+        ObjectNode body = Json.MAPPER.createObjectNode();
+        body.put("mediaType", req.mediaType());
+        body.put("providerId", req.providerId());
+        body.put("modelId", req.modelId());
+        putIfPresent(body, "size", req.size());
+        putIfPresent(body, "ratio", req.ratio());
+        putIfPresent(body, "resolution", req.resolution());
+        if (req.duration() != null) {
+            body.put("duration", req.duration());
+        }
+        JsonNode root = request("POST",
+                "/api/projects/" + req.projectUpstreamId() + "/canvas-ai?op=price", body, null);
+        JsonNode data = root.has("data") ? root.path("data") : root;
+        long estimate = firstLong(data, 0, "estimateMp", "priceMp", "pointsMp", "estimate", "price");
+        Integer normalized = data.has("normalizedDuration") ? data.path("normalizedDuration").asInt() : req.duration();
+        boolean adjusted = normalized != null && req.duration() != null && !normalized.equals(req.duration());
+        String note = text(data, "note");
+        return new PriceResult(estimate, normalized, adjusted, note);
+    }
+
+    @Override
+    public SubmitResult generate(GenRequest req) {
+        ObjectNode body = Json.MAPPER.createObjectNode();
+        body.put("taskId", req.taskId());
+        body.put("nodeId", req.nodeId());
+        body.put("canvasPath", "workspace.json");
+        body.put("outputDirectory", req.outputDirectory());
+        body.put("mediaType", req.mediaType());
+        body.put("providerId", req.providerId());
+        body.put("modelId", req.modelId());
+        body.put("prompt", req.prompt());
+        putIfPresent(body, "size", req.size());
+        putIfPresent(body, "ratio", req.ratio());
+        putIfPresent(body, "resolution", req.resolution());
+        if (req.duration() != null) {
+            body.put("duration", req.duration());
+        }
+        putIfPresent(body, "mode", req.mode());
+
+        JsonNode root = request("POST",
+                "/api/projects/" + req.projectUpstreamId() + "/canvas-ai?op=generate", body, null);
+        JsonNode data = root.has("data") ? root.path("data") : root;
+        String taskId = firstText(data, req.taskId(), "taskId", "id");
+        return new SubmitResult(taskId, true);
+    }
+
+    @Override
+    public Map<String, TaskStatus> status(String projectUpstreamId, Collection<String> taskIds) {
+        Map<String, TaskStatus> result = new HashMap<>();
+        if (taskIds == null || taskIds.isEmpty()) {
+            return result;
+        }
+        ObjectNode body = Json.MAPPER.createObjectNode();
+        ArrayNode ids = body.putArray("taskIds");
+        taskIds.forEach(ids::add);
+        JsonNode root = request("POST",
+                "/api/projects/" + projectUpstreamId + "/canvas-ai?op=status", body, null);
+        JsonNode arr = root.path("data");
+        if (!arr.isArray() && root.isArray()) {
+            arr = root;
+        }
+        if (!arr.isArray()) {
+            return result;
+        }
+        for (JsonNode item : arr) {
+            String taskId = text(item, "taskId");
+            if (taskId == null) {
+                continue;
+            }
+            String state = text(item, "state");
+            JsonNode res = item.path("result");
+            String message = text(res, "message");
+            String path = null;
+            JsonNode dataArr = res.path("data");
+            if (dataArr.isArray() && dataArr.size() > 0) {
+                path = text(dataArr.get(0), "path");
+            }
+            long cost = firstLong(item, 0, "costMp", "cost", "points");
+            result.put(taskId, new TaskStatus(taskId, state, path, message, cost));
+        }
+        return result;
+    }
+
+    @Override
+    public void cancel(String projectUpstreamId, String taskId) {
+        ObjectNode body = Json.MAPPER.createObjectNode();
+        body.put("taskId", taskId);
+        request("POST", "/api/projects/" + projectUpstreamId + "/canvas-ai?op=cancel", body, null);
+    }
+
+    @Override
+    public PointsSnapshot points() {
+        JsonNode root = request("GET", "/api/points?view=profile", null, null);
+        JsonNode data = root.has("data") ? root.path("data") : root;
+        return new PointsSnapshot(
+                firstLong(data, 0, "balance", "balanceMp"),
+                firstLong(data, 0, "available", "availableMp"),
+                firstLong(data, 0, "held", "heldMp"),
+                firstLong(data, 0, "spent", "spentMp"));
+    }
+
+    @Override
+    public String createProject(String name, String ratio, String resolution, String styleJson) {
+        ObjectNode body = Json.MAPPER.createObjectNode();
+        body.put("name", name);
+        body.put("mode", "manual");
+        body.put("ratio", ratio);
+        body.put("resolution", resolution);
+        body.set("style", Json.MAPPER.createObjectNode());
+        JsonNode root = request("POST", "/api/projects", body, null);
+        JsonNode data = root.has("data") ? root.path("data") : root;
+        return firstText(data, null, "id", "projectId");
+    }
+
+    @Override
+    public void deleteProject(String upstreamId) {
+        request("DELETE", "/api/projects/" + upstreamId, null, null);
+    }
+
+    @Override
+    public void writeCanvas(String upstreamId, String canvasJson) {
+        request("PUT", "/api/projects/" + upstreamId + "/canvas-runtime?op=write&path=workspace.json",
+                canvasJson, null);
+    }
+
+    // ---------------------------------------------------------------- http core
+
+    private void ensureLogin() {
+        if (loggedIn) {
+            return;
+        }
+        synchronized (loginLock) {
+            if (loggedIn) {
+                return;
+            }
+            ObjectNode body = Json.MAPPER.createObjectNode();
+            body.put("username", props.getUpstream().getUsername());
+            body.put("password", props.getUpstream().getPassword());
+            JsonNode root = raw("POST", "/api/account/login", Json.write(body), null);
+            if (root == null) {
+                throw ApiException.upstream("UPSTREAM_LOGIN_FAILED", "上游登录失败");
+            }
+            loggedIn = true;
+            log.info("upstream login ok: {}", props.getUpstream().getUsername());
+        }
+    }
+
+    private JsonNode request(String method, String path, Object body, String accept) {
+        try {
+            ensureLogin();
+            JsonNode node = raw(method, path, body, accept);
+            if (node != null) {
+                return node;
+            }
+            // 401/403 → 会话失效，重登一次后重放
+            synchronized (loginLock) {
+                loggedIn = false;
+            }
+            ensureLogin();
+            JsonNode retry = raw(method, path, body, accept);
+            if (retry != null) {
+                return retry;
+            }
+            throw ApiException.auth("AUTH_EXPIRED", "上游会话重建后仍失败");
+        } catch (ApiException e) {
+            throw e;
+        } catch (Exception e) {
+            throw ApiException.upstream("UPSTREAM_UNAVAILABLE", "上游调用失败: " + e.getMessage());
+        }
+    }
+
+    /** 返回 null 表示需要重新登录（401/403）；其余错误直接抛出。 */
+    private JsonNode raw(String method, String path, Object body, String accept) {
+        try {
+            HttpRequest.Builder builder = HttpRequest.newBuilder()
+                    .uri(URI.create(props.getUpstream().getBaseUrl() + path))
+                    .timeout(Duration.ofMillis(props.getUpstream().getReadTimeoutMs()))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", accept == null ? "application/json" : accept);
+            String payload = body == null ? null : (body instanceof String s ? s : Json.write(body));
+            if (payload == null) {
+                builder.method(method, HttpRequest.BodyPublishers.noBody());
+            } else {
+                builder.method(method, HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8));
+            }
+            HttpResponse<String> res = http.send(builder.build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            int code = res.statusCode();
+            if (code == 401 || code == 403) {
+                return null;
+            }
+            if (code >= 400) {
+                String msg = res.body();
+                try {
+                    JsonNode err = Json.MAPPER.readTree(res.body());
+                    msg = firstText(err, res.body(), "error", "message");
+                } catch (Exception ignored) {
+                    // keep raw body
+                }
+                throw ApiException.upstream("UPSTREAM_ERROR", "上游返回 " + code + ": " + msg);
+            }
+            String text = res.body();
+            return text == null || text.isBlank() ? Json.MAPPER.createObjectNode() : Json.MAPPER.readTree(text);
+        } catch (ApiException e) {
+            throw e;
+        } catch (Exception e) {
+            throw ApiException.upstream("UPSTREAM_UNAVAILABLE", "上游不可达: " + e.getMessage());
+        }
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static void putIfPresent(ObjectNode node, String field, String value) {
+        if (value != null && !value.isBlank()) {
+            node.put(field, value);
+        }
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode v = node.get(field);
+        return v == null || v.isNull() ? null : v.asText();
+    }
+
+    private static String firstText(JsonNode node, String fallback, String... fields) {
+        for (String f : fields) {
+            String v = text(node, f);
+            if (v != null && !v.isBlank()) {
+                return v;
+            }
+        }
+        return fallback;
+    }
+
+    private static long firstLong(JsonNode node, long fallback, String... fields) {
+        for (String f : fields) {
+            JsonNode v = node.get(f);
+            if (v == null || v.isNull()) {
+                continue;
+            }
+            if (v.isNumber()) {
+                return v.asLong();
+            }
+            try {
+                return Long.parseLong(v.asText());
+            } catch (NumberFormatException ignored) {
+                // try next
+            }
+        }
+        return fallback;
+    }
+
+    private static List<String> strings(JsonNode arr, List<String> fallback) {
+        if (arr == null || !arr.isArray() || arr.size() == 0) {
+            return fallback;
+        }
+        List<String> out = new ArrayList<>();
+        arr.forEach(n -> out.add(n.asText()));
+        return out;
+    }
+
+    private static List<Integer> ints(JsonNode arr) {
+        if (arr == null || !arr.isArray()) {
+            return List.of();
+        }
+        List<Integer> out = new ArrayList<>();
+        arr.forEach(n -> out.add(n.asInt()));
+        return out;
+    }
+}
